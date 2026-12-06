@@ -1,0 +1,11 @@
+# installers and archives
+*.msi
+*.spl
+*.tgz
+*.zip
+# never commit secrets
+*.license
+*.lic
+*password*
+*.key
+*.pem
