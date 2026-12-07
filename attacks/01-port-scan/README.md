@@ -1,55 +1,18 @@
-# Attack 1: Port scan (T1046)
+# Alert 01: Port scan (T1046)
 
-## Summary
+## Alert definition
 
-A SYN scan from Kali against the Windows 10 victim. Windows Firewall silently drops the probes, and each dropped packet is recorded as Security event 5152. The detection counts how many distinct destination ports one source address touches in one minute.
+|                   |                                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| Alert name        | Port scan: many blocked destination ports from one source                                                   |
+| ATT&CK            | T1046 Network Service Discovery (Discovery)                                                                 |
+| Severity          | Medium. Reconnaissance usually comes before a real intrusion attempt, but it is not an intrusion by itself. |
+| Data source       | Windows Security log, event 5152 (Filtering Platform packet drop), index `wineventlog`                      |
+| Log prerequisite  | `auditpol /set /subcategory:"Filtering Platform Packet Drop" /success:disable /failure:enable`              |
+| Logic             | One source address touches more than 50 distinct destination ports in one minute                            |
+| Designed schedule | Every 5 minutes over the last 5 minutes. In this lab I run it manually (Splunk is on the Free license).     |
 
-|             |                                                                   |
-| ----------- | ----------------------------------------------------------------- |
-| ATT&CK      | T1046 Network Service Discovery (Discovery)                       |
-| Attacker    | Kali, 10.0.2.4                                                    |
-| Victim      | Windows 10, 10.0.2.15                                             |
-| Data source | Windows Security log, event 5152 (Filtering Platform packet drop) |
-| Date        | 2026-12-07, about 14:40                                           |
-
-## Prerequisite on the victim
-
-Sysmon does not see a scan against closed ports, because no connection is ever completed. The evidence is in the firewall, so I enabled auditing of dropped packets (Administrator PowerShell):
-
-```
-auditpol /set /subcategory:"Filtering Platform Packet Drop" /success:disable /failure:enable
-auditpol /get /subcategory:"Filtering Platform Packet Drop"
-```
-
-The forwarder already ships the Security log to the `wineventlog` index.
-
-## Attack
-
-```
-sudo nmap -sS -p 1-1000 -T4 10.0.2.15
-```
-
-`-sS` sends a SYN to each port and never completes the handshake, `-p 1-1000` limits the range, `-T4` speeds up the timing. Windows Firewall drops most probes without replying, so nmap sees the ports as filtered and resends each probe once, which is why the number of events is about double the number of ports.
-
-the nmap scan result shows 3 open ports
-PORT STATE SERVICE
-135/tcp open msrpc
-139/tcp open netbios-ssn
-445/tcp open microsoft-ds
-
-![nmap scan result](../../images/nmap_scan_on_vm_01.png)
-
-## Evidence in Splunk
-
-- Baseline before the scan:
-
-![Baseline before the scan](../../images/event_5152_bf_nmap.png)
-
-- During the scan, one source (10.0.2.4) produced **1,994** events covering **997 distinct destination ports** in a single minute (14:40).
-- 997 of 1,000 ports logged a drop.the missing 3 ports are the ones nmap reported as open (allowed ports are not logged as drops).
-- Key fields: `Source_Address`, `Destination_Port`.
-
-## Detection (SPL)
+### Detection query
 
 ```
 index="wineventlog" EventCode=5152
@@ -58,22 +21,89 @@ index="wineventlog" EventCode=5152
 | where distinct_ports > 50
 ```
 
-Result: one row, 10.0.2.4 at 14:40, 997 distinct ports, 1,994 events.
+### Why this data source
 
-![splunk detection image](../../images/splunk_detection_for_nmap.png)
+Sysmon does not see a scan against closed ports, because no connection is ever completed. The Windows firewall sees every packet, so the evidence is in the firewall drops. Knowing which log sees which stage of an activity decides which source to collect.
+
+## Test activity (what generated the alert)
+
+From Kali (10.0.2.4) against the Windows 10 host (10.0.2.15), on 2026-12-07 around 14:40:
+
+```
+sudo nmap -sS -p 1-1000 -T4 10.0.2.15
+```
+
+A SYN scan of the first 1,000 ports.
+
+![nmap scan result](../../images/nmap_scan_on_vm_01.png)
 
 ## Tuning and false positives
 
-Normal activity over a 40-minute window (13:58 to 14:38) had at most **2** distinct destination ports per source per minute, mostly multicast addresses (224.0.0.251, 224.0.0.252) and a few public addresses. The threshold of 50 sits far above that, so there were no false positives in this window.
+- Normal activity over a 40-minute window (13:58 to 14:38) had at most **2** distinct destination ports per source per minute, mostly multicast addresses and a few public IPs. The threshold of 50 is far above that.
+- Likely false positives in a real network: authorized vulnerability scanners, network inventory tools, monitoring systems. Handle them with an allowlist of known scanner addresses, not by raising the threshold.
+- Known gap: a slow scan (a few ports per minute) stays under the threshold. A longer window (10 to 60 minutes, with a scaled threshold) would catch it.
+- Known gap: probes of ports the firewall allows are not logged as drops.
 
-Likely false positives in a real network: authorized vulnerability scanners (Nessus, Qualys), network inventory tools, and monitoring systems. Handle them with an allowlist of known scanner addresses, not by raising the threshold.
+normal activity(before nmap):
 
-## Limitations
+![screenshot before nmap scan](../../images/event_5152_bf_nmap.png)
 
-- A slow scan (for example `-T1`, a few ports per minute) stays under 50 ports per minute. A longer window (10 to 60 minutes with a threshold scaled up) would catch it.
-- Only scans of ports the firewall blocks are logged. Probes of allowed ports are not recorded as drops.
-- This lab has little background traffic. A busy network would need a threshold tuned to its own baseline.
+after nmap scan:
 
-## Takeaway
+![screenshot after nmap scan](../../images/event_5152_after_nmap.png)
 
-A scan is noisy at the network layer, but invisible to Sysmon. Knowing which log sees which stage of an attack decided which data source I collected.
+Detection Query:
+
+![Detection spl query](../../images/splunk_detection_for_nmap.png)
+
+## Triage playbook
+
+When this alert fires, work through these questions in order.
+
+**1. Who is the source?** Internal or external? Known scanner, server, or workstation? Check the asset inventory.
+
+**2. What was targeted?** The ports show the intent.
+
+```
+index="wineventlog" EventCode=5152 Source_Address=10.0.2.4
+| stats count by Destination_Port
+| sort - count
+| head 20
+```
+
+Ports such as 22, 445 or 3389 point at remote access or lateral movement.
+
+**3. Did anything follow?** Look for successful logons and repeated failed logons from the same address after the scan.
+
+```
+index="wineventlog" (EventCode=4624 OR EventCode=4625) Source_Address=10.0.2.4
+```
+
+**4. Was it authorized?** Check for a scheduled scan or a change ticket.
+
+**5. Decide.**
+
+| Finding                                 | Decision                                                     |
+| --------------------------------------- | ------------------------------------------------------------ |
+| Authorized scanner                      | Close as benign, add to allowlist                            |
+| Unknown internal host, nothing followed | Escalate to the host owner, monitor the source for 24 hours  |
+| External source, or a logon followed    | True positive: escalate, block the source, start an incident |
+
+## Incident report (lab example)
+
+**Summary:** On 2026-12-07 at about 14:40, host 10.0.2.4 sent roughly 2,000 blocked packets to 997 distinct ports on 10.0.2.15 within one minute.
+
+**Timeline:**
+
+- 14:40: the alert logic fires. Source 10.0.2.4, 997 distinct ports, 1,994 events in the minute.
+- Before 14:40: baseline shows at most 2 distinct ports per source per minute.
+
+**Evidence:** Security 5152 events (`Source_Address=10.0.2.4`, many different `Destination_Port` values).
+
+![Detection spl query](../../images/splunk_detection_for_nmap.png)
+
+**Assessment:** True positive, authorized. This was my own test from the lab attacker machine. In a real environment, an unknown source would be treated as reconnaissance.
+
+**Recommended action:** None for the lab. In production: identify the source, check for follow-up logons, block or isolate if unauthorized.
+
+**Not covered by this alert:** slow scans, scans of allowed ports, scans that do not pass through the Windows Firewall.
