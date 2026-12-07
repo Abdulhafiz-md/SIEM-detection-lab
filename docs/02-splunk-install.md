@@ -28,8 +28,12 @@
 - [ ] `index=_internal | head 5` returns events: Splunk is indexing and searching
       ![splunk indexed for internal screenshots](../images/splunk_index.png)
 - [ ] Indexes `sysmon` and `wineventlog` exist
-      ![splunk sysmon index](../images/splunk_sysmon_index.png) ![splunk wineventlog index](../images/splunk_winevent_log.png)
+
+      ![splunk sysmon index](../images/splunk_sysmon_index.png) ![splunk wineventlog index]
+      (../images/splunk_winevent_log.png)
+
 - [ ] Receiving port 9997 is enabled
+
       ![splunk Receiving port 9997 ](../images/splunk_recieving_Port.png)
 
 ## Problems met in this phase
