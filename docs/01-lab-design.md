@@ -40,15 +40,15 @@ CPU: 2 vCPUs per VM, 6 of the host's 8 cores, leaving 2 for the host.
 
 ## Verification
 
-- [ ] All three VMs got 10.0.2.x addresses and ping each other
-- [ ] VirtualBox network settings show NAT Network on all three
+- All three VMs got 10.0.2.x addresses and ping each other
+- VirtualBox network settings show NAT Network on all three
 
-      ![vbox network configuration screenshots](../images/VM_networks.png)
+  ![vbox network configuration screenshots](../images/VM_networks.png)
 
-- [ ] The Splunk page loads from the Windows VM at `http://10.0.2.3:8000`
+- The Splunk page loads from the Windows VM at `http://10.0.2.3:8000`
 
-      ![splunk on windowsvm](../images/splunk_windowVM.png)
+  ![splunk on windowsvm](../images/splunk_windowVM.png)
 
-- [ ] `Test-NetConnection 10.0.2.3 -Port 9997` returns `TcpTestSucceeded : True`
+- `Test-NetConnection 10.0.2.3 -Port 9997` returns `TcpTestSucceeded : True`
 
-      ![connection test from windows on powershell screenshots](../images/test_connection.png)
+  ![connection test from windows on powershell screenshots](../images/test_connection.png)

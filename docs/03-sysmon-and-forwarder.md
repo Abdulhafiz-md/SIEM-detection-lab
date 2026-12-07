@@ -27,17 +27,17 @@ Installed manually into `~/splunk/etc/apps/` because the web interface blocks ap
 
 ## Verification
 
-- [ ] `index=sysmon | stats count by EventCode` returns a table
+- `index=sysmon | stats count by EventCode` returns a table
 
-      ![splunk sysmon EventCode status screenshot](../images/splunk_sysmon_eventcode.png)
+  ![splunk sysmon EventCode status screenshot](../images/splunk_sysmon_eventcode.png)
 
-- [ ] An event shows fields such as `Image` and `CommandLine`
+- An event shows fields such as `Image` and `CommandLine`
 
-      ![splunk intersting fields](../images/splunk_interstingFields.png)
+  ![splunk intersting fields](../images/splunk_interstingFields.png)
 
-- [ ] `| tstats count where index=* by index, host` shows the Windows host in both indexes
+- `| tstats count where index=* by index, host` shows the Windows host in both indexes
 
-      ![splunk statistics of the two indexes screenshots ](../images/splunnk_tstats_count.png)
+  ![splunk statistics of the two indexes screenshots ](../images/splunnk_tstats_count.png)
 
 ## Problems met in this phase
 

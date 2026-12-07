@@ -43,7 +43,7 @@ PORT STATE SERVICE
 
 - Baseline before the scan:
 
-[! Baseline before the scan](../../images/event_5152_bf_nmap.png)
+![Baseline before the scan](../../images/event_5152_bf_nmap.png)
 
 - During the scan, one source (10.0.2.4) produced **1,994** events covering **997 distinct destination ports** in a single minute (14:40).
 - 997 of 1,000 ports logged a drop.the missing 3 ports are the ones nmap reported as open (allowed ports are not logged as drops).
